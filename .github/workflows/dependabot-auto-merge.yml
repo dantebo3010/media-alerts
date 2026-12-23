@@ -169,19 +169,34 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: |
+          python -m pip install uv==0.13.7
+          uv pip sync --system --require-hashes --exclude-newer 3d requirements-dev.lock
 
       - name: Ruff
         run: ruff check .
       - name: Test
         run: pytest -q
 
+  ci:
+    name: CI
+    needs: [classify, validate]
+    if: needs.classify.outputs.eligible_update == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+
   auto-merge:
     name: Enable auto-merge
-    needs: [classify, validate]
+    needs: [classify, validate, ci]
     if: >
       needs.classify.outputs.eligible_update == 'true' &&
-      needs.validate.result == 'success'
+      needs.validate.result == 'success' &&
+      needs.ci.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
